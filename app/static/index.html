@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GAN Image Denoiser</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <h1>GAN Image Denoiser</h1>
+    <p class="sub">Upload a noisy image. A from-scratch autoencoder / GAN removes the noise.</p>
+
+    <div id="drop" class="drop">
+      <p>Drop an image here or click to choose</p>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+
+    <section class="controls">
+      <div class="row">
+        <label>Model</label>
+        <select id="model">
+          <option value="ae">Autoencoder (cleaner, best PSNR)</option>
+          <option value="gan">GAN (more texture, a little grainier)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Sharpness: <span id="sharpVal">0.3</span></label>
+        <input type="range" id="sharp" min="0" max="1.5" step="0.1" value="0.3">
+      </div>
+      <div class="row">
+        <label>Add test noise (sigma): <span id="sigmaVal">30</span></label>
+        <input type="range" id="sigma" min="5" max="80" step="5" value="30">
+        <button id="addNoise" class="small" disabled>Add noise</button>
+        <button id="resetImg" class="small" disabled>Use original</button>
+      </div>
+      <button id="go" disabled>Denoise</button>
+      <p id="status"></p>
+    </section>
+
+    <section class="results">
+      <figure>
+        <figcaption>Input</figcaption>
+        <img id="before" alt="">
+      </figure>
+      <figure>
+        <figcaption>Denoised</figcaption>
+        <img id="after" alt="">
+        <a id="download" download="denoised.png" hidden>Download PNG</a>
+      </figure>
+    </section>
+
+    <p class="note">
+      Works best on Gaussian, shot, speckle and salt-and-pepper noise. It does not remove JPEG
+      compression blocks, and it slightly softens images that are already clean.
+      Images larger than 1600 px are shrunk first.
+    </p>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
