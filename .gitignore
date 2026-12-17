@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets and local config
+.env
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Training leftovers (large, only needed for resuming on Kaggle)
+ckpt/
+*.weights.h5
+generator_gan_ep*.keras
+
+# Datasets (never commit DIV2K or other image datasets)
+data/
+DIV2K*/
+
+# Temporary files
+*.log
+tmp/
