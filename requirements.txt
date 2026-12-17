@@ -1,0 +1,9 @@
+numpy
+pandas
+matplotlib
+pillow
+scikit-image
+tensorflow>=2.15
+fastapi
+uvicorn
+python-multipart
