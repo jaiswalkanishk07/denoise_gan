@@ -1,61 +1,207 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-model="ae">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GAN Image Denoiser</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main>
-    <h1>GAN Image Denoiser</h1>
-    <p class="sub">Upload a noisy image. A from-scratch autoencoder / GAN removes the noise.</p>
+  <!-- Animated U-Net skip-connection & noisy-to-clean signal backdrop -->
+  <svg id="unet-bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g data-layer="traces">
+      <!-- Noisy wave entering top-left -> U-Net skip arc -> smooth clean wave -->
+      <path d="M 0 155 L 65 135 L 95 178 L 130 125 L 165 182 L 200 138 L 245 160 H 390 C 560 160, 620 270, 720 270 C 820 270, 880 160, 1050 160 Q 1240 125, 1440 160" />
+      <!-- Lower encoder-bottleneck-decoder skip path -->
+      <path d="M 0 710 L 55 735 L 90 688 L 125 742 L 165 692 L 210 720 H 410 L 540 800 H 900 L 1030 720 Q 1235 690, 1440 720" />
+      <!-- Direct skip-connection bridge -->
+      <path d="M 390 160 H 1050" stroke-dasharray="6 8" />
+    </g>
+    <g data-layer="pulses">
+      <path d="M 0 155 L 65 135 L 95 178 L 130 125 L 165 182 L 200 138 L 245 160 H 390 C 560 160, 620 270, 720 270 C 820 270, 880 160, 1050 160 Q 1240 125, 1440 160" />
+      <path d="M 0 710 L 55 735 L 90 688 L 125 742 L 165 692 L 210 720 H 410 L 540 800 H 900 L 1030 720 Q 1235 690, 1440 720" style="animation-delay: -3.2s" />
+    </g>
+    <g data-layer="nodes">
+      <circle cx="390" cy="160" r="4.5" />
+      <circle cx="720" cy="270" r="5.5" />
+      <circle cx="1050" cy="160" r="4.5" />
+      <circle cx="410" cy="720" r="4.5" />
+      <circle cx="900" cy="800" r="4.5" />
+      <circle cx="1030" cy="720" r="4.5" />
+    </g>
+  </svg>
 
-    <div id="drop" class="drop">
-      <p>Drop an image here or click to choose</p>
-      <input type="file" id="file" accept="image/*" hidden>
-    </div>
-
-    <section class="controls">
-      <div class="row">
-        <label>Model</label>
-        <select id="model">
-          <option value="ae">Autoencoder (cleaner, best PSNR)</option>
-          <option value="gan">GAN (more texture, a little grainier)</option>
-        </select>
+  <div id="app">
+    <header>
+      <div id="brand">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <rect x="4" y="4" width="32" height="32" rx="8" />
+          <line x1="20" y1="7" x2="20" y2="33" stroke-dasharray="3 2" />
+          <circle cx="11" cy="14" r="1.4" />
+          <circle cx="15" cy="20" r="1.3" />
+          <circle cx="10" cy="26" r="1.5" />
+          <circle cx="15" cy="28" r="1.1" />
+          <path d="M 23 25 Q 28 12, 33 22" />
+        </svg>
+        <div>
+          <small>SIC Chapter 9 · Neural Image Restoration</small>
+          <h1>GAN Image Denoiser</h1>
+          <p>
+            Darkroom comparison between a <code>L1</code> U-Net Autoencoder and a
+            Conditional PatchGAN trained on Gaussian, Poisson, speckle &amp; impulse noise.
+          </p>
+        </div>
       </div>
-      <div class="row">
-        <label>Sharpness: <span id="sharpVal">0.3</span></label>
-        <input type="range" id="sharp" min="0" max="1.5" step="0.1" value="0.3">
-      </div>
-      <div class="row">
-        <label>Add test noise (sigma): <span id="sigmaVal">30</span></label>
-        <input type="range" id="sigma" min="5" max="80" step="5" value="30">
-        <button id="addNoise" class="small" disabled>Add noise</button>
-        <button id="resetImg" class="small" disabled>Use original</button>
-      </div>
-      <button id="go" disabled>Denoise</button>
-      <p id="status"></p>
-    </section>
+      <aside id="model-badge" title="Tiled 128x128 inference on TensorFlow/Keras">
+        <span class="badge-dot"></span>
+        Active: <strong id="activeModelLabel">Autoencoder (L1)</strong>
+      </aside>
+    </header>
 
-    <section class="results">
-      <figure>
-        <figcaption>Input</figcaption>
-        <img id="before" alt="">
-      </figure>
-      <figure>
-        <figcaption>Denoised</figcaption>
-        <img id="after" alt="">
-        <a id="download" download="denoised.png" hidden>Download PNG</a>
-      </figure>
-    </section>
+    <main>
+      <section class="card" aria-labelledby="input-heading">
+        <h2 id="input-heading">1. Darkroom Input &amp; Controls</h2>
 
-    <p class="note">
-      Works best on Gaussian, shot, speckle and salt-and-pepper noise. It does not remove JPEG
-      compression blocks, and it slightly softens images that are already clean.
-      Images larger than 1600 px are shrunk first.
-    </p>
-  </main>
+        <div id="drop" class="drop" tabindex="0" role="button" aria-label="Upload an image">
+          <div class="drop-noise" aria-hidden="true"></div>
+          <span id="dropScan" class="drop-scan" aria-hidden="true"></span>
+          <div class="drop-content">
+            <div class="drop-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <strong id="dropLabel">Drop an image here or <span>browse files</span></strong>
+            <span class="drop-hint">PNG, JPG, WEBP · max 10 MB · auto-resized above 1600 px</span>
+            <button type="button" id="loadSample" class="btn-sample">Load built-in test card</button>
+          </div>
+          <input type="file" id="file" accept="image/*" hidden>
+        </div>
+
+        <div class="control-stack">
+          <div class="field">
+            <label for="model">Generator Architecture</label>
+            <div class="segmented" role="group" aria-label="Model selection">
+              <button type="button" class="seg-btn active" data-model="ae">
+                <strong>Autoencoder</strong>
+                <span>L1 loss · higher PSNR</span>
+              </button>
+              <button type="button" class="seg-btn" data-model="gan">
+                <strong>Conditional GAN</strong>
+                <span>PatchGAN · sharper texture</span>
+              </button>
+            </div>
+            <select id="model" hidden>
+              <option value="ae" selected>Autoencoder</option>
+              <option value="gan">GAN</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="sharp">Unsharp Mask (Sharpness)</label>
+              <span class="val-pill" id="sharpVal">0.3</span>
+            </div>
+            <input type="range" id="sharp" min="0" max="1.5" step="0.1" value="0.3">
+            <div class="range-scale"><span>0.0 (Soft)</span><span>1.5 (Crisp)</span></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="sigma">Test Gaussian Noise (&sigma;)</label>
+              <span class="val-pill amber" id="sigmaVal">30</span>
+            </div>
+            <input type="range" id="sigma" class="amber-range" min="5" max="80" step="5" value="30">
+            <div class="noise-actions">
+              <button type="button" id="addNoise" class="btn-secondary" disabled>Add noise</button>
+              <button type="button" id="resetImg" class="btn-ghost" disabled>Use original</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <button type="button" id="go" class="btn-primary" disabled>
+            <span class="btn-shine" aria-hidden="true"></span>
+            <span id="goLabel">Denoise Image</span>
+          </button>
+          <p id="status" role="status" aria-live="polite">Upload an image or load the test card to begin.</p>
+        </div>
+
+        <p class="note">
+          Trained on Gaussian, shot, speckle &amp; salt-and-pepper noise (128&times;128 overlapping tiles).
+          Does not remove JPEG compression blocks.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="result-heading">
+        <div class="viewer-bar">
+          <h2 id="result-heading">2. Signal Inspection</h2>
+          <div class="viewer-tools">
+            <div class="view-tabs" role="tablist" aria-label="Comparison mode">
+              <button type="button" class="tab-btn active" data-view="split" role="tab" aria-selected="true">Split</button>
+              <button type="button" class="tab-btn" data-view="side" role="tab" aria-selected="false">Side by Side</button>
+              <button type="button" class="tab-btn" data-view="residual" role="tab" aria-selected="false">Noise Residual</button>
+            </div>
+            <a id="download" class="btn-download" download="denoised.png" hidden>Download PNG</a>
+          </div>
+        </div>
+
+        <div id="errorBox" class="error-box" role="alert" hidden></div>
+
+        <div id="splitView" class="split-stage">
+          <p id="splitEmpty" class="empty-state">
+            Your darkroom preview will appear here. Add synthetic noise to measure real-time PSNR recovery.
+          </p>
+          <div id="splitCanvas" class="split-canvas" hidden>
+            <img id="splitAfter" class="split-img base-img" alt="Denoised output">
+            <div id="splitClip" class="split-clip">
+              <img id="splitBefore" class="split-img overlay-img" alt="Noisy input">
+            </div>
+            <div id="splitHandle" class="split-handle" aria-hidden="true" hidden>
+              <div class="handle-line"></div>
+              <div class="handle-knob">&harr;</div>
+            </div>
+            <span class="img-tag tag-left">Input</span>
+            <span id="afterTag" class="img-tag tag-right" hidden>Denoised</span>
+            <div id="scanBeam" class="scan-beam" hidden></div>
+          </div>
+          <input type="range" id="splitRange" class="split-scrubber" min="0" max="100" value="50" aria-label="Comparison slider" hidden>
+        </div>
+
+        <div id="sideView" class="results" hidden>
+          <figure class="img-card">
+            <figcaption>Input</figcaption>
+            <div class="img-frame">
+              <img id="before" alt="Input image">
+            </div>
+          </figure>
+          <figure class="img-card">
+            <figcaption>Denoised</figcaption>
+            <div class="img-frame">
+              <img id="after" alt="Denoised image">
+              <span id="sidePlaceholder" class="frame-placeholder">Run Denoise to view output</span>
+              <div id="scanBeamSide" class="scan-beam" hidden></div>
+            </div>
+          </figure>
+        </div>
+
+        <div id="residualView" class="residual-stage" hidden>
+          <p id="residualEmpty" class="empty-state">
+            Run Denoise first to visualize the extracted noise residual <code>|Input &minus; Denoised| &times; 3</code>.
+          </p>
+          <div id="residualWrap" class="residual-wrap" hidden>
+            <canvas id="residualCanvas"></canvas>
+            <span class="img-tag tag-left">Extracted Noise Map (&times;3 contrast)</span>
+          </div>
+        </div>
+
+        <ul id="statsRow" class="stats-row" hidden></ul>
+      </section>
+    </main>
+  </div>
+
   <script src="/static/app.js"></script>
 </body>
 </html>
